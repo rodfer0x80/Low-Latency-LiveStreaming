@@ -1,0 +1,314 @@
+% IEEE-formatted literature review.
+% Single-file version: no external content, bibliography, or figure files are needed.
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{cite}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{xurl}
+\usepackage[hidelinks,unicode=true]{hyperref}
+\hypersetup{
+  pdftitle={Low-Latency Live Streaming: A Comparative Review of LL-HLS and LL-DASH Mechanisms, Adaptation, and Quality of Experience},
+  pdfauthor={Rodrigo Ferreira, Filipe Fernandes, Alberto Jonatão, Husham Khartoum},
+  pdfsubject={Bibliographic review of low-latency live HTTP adaptive streaming},
+  pdfkeywords={adaptive bitrate streaming, CMAF, DASH, HLS, live streaming, low latency, playback-speed control, Quality of Experience}
+}
+\emergencystretch=1em
+
+\begin{document}
+\title{Low-Latency Live Streaming: A Comparative Review of LL-HLS and LL-DASH Mechanisms, Adaptation, and Quality of Experience}
+\author{\IEEEauthorblockN{Rodrigo Ferreira}
+\IEEEauthorblockA{ISCTE, Portugal}
+\and
+\IEEEauthorblockN{Filipe Fernandes}
+\IEEEauthorblockA{ISCTE, Portugal}
+\and
+\IEEEauthorblockN{Alberto Jonatão}
+\IEEEauthorblockA{ISCTE, Portugal}
+\and
+\IEEEauthorblockN{Husham Khartoum}
+\IEEEauthorblockA{ISCTE, Portugal}}
+\maketitle
+
+\begin{abstract}
+Low-Latency HLS (LL-HLS) and Low-Latency DASH (LL-DASH) bring HTTP adaptive streaming closer to broadcast delay, but a lower latency target does not, on its own, give viewers a better experience. This paper reviews how the two protocols deliver live media and how players cope with the smaller buffers that result. LL-DASH streams CMAF chunks within a segment response; LL-HLS advertises Partial Segments and uses blocking playlist reloads, preload hints, delta updates, and rendition reports. Both avoid waiting for a complete segment, but neither can remove the unpredictability of the network. Near the live edge, downloads are limited by how fast the encoder produces media, which distorts throughput estimates, and aggressive bitrate or playback-speed corrections can turn a small drop in capacity into a stall or a jarring quality change. Recent mobile measurements, a large public LL-DASH trial, and subjective studies show that startup policy, device capability, connection type, and the design of the latency controller matter as much as the choice of protocol. We find no basis in the literature for ranking one protocol above the other. Packaging, manifest timing, CDN behavior, bandwidth measurement, ABR, playback-speed control, and device support have to be evaluated together, and latency should always be reported alongside stalls and perceived quality.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Adaptive bitrate streaming, CMAF, DASH, HLS, live streaming, low latency, playback-speed control, Quality of Experience.
+\end{IEEEkeywords}
+
+
+\section{Introduction}
+HTTP adaptive streaming (HAS) combines scalable web delivery with client-side selection among alternative encodings, or \emph{representations}, of the same media. The two dominant HAS protocols are HTTP Live Streaming (HLS), originally developed by Apple and described in RFC~8216, and Dynamic Adaptive Streaming over HTTP (MPEG-DASH), standardized as ISO/IEC~23009-1. Both split media into short, separately addressable segments and describe them in a manifest: a playlist in HLS, a Media Presentation Description (MPD) in DASH. The client runs adaptive bitrate (ABR) logic that picks, segment by segment, the representation it expects to download in time \cite{ref1,ref2,ref3}. The same properties that make HAS robust and cacheable also create live delay. Media must be captured and encoded, packaged into objects, made discoverable, transferred through an origin and content delivery network (CDN), buffered, decoded, and displayed. Conventional segment-based workflows add waiting at several of these stages.
+
+Low-Latency HLS (LL-HLS) and Low-Latency DASH (LL-DASH), the low-latency modes of the two protocols, tackle this problem while keeping HTTP distribution. Both make media available as it is produced, before the enclosing segment is complete, but they signal and request that media differently. Looking at the protocols alone is not enough, however. A player running with a very small buffer at the live edge must also estimate capacity, choose representations, and correct latency drift, and each of these decisions can improve one metric at the expense of another. The viewer's overall judgment of the result is the Quality of Experience (QoE).
+
+\begin{quote}\itshape Research question: How do LL-HLS and LL-DASH reduce live-streaming latency, and how do their delivery mechanisms and player adaptation strategies affect the trade-off between latency, playback reliability, and Quality of Experience?\end{quote}
+To answer it, the review does three things. First, it separates the production principles, based on the Common Media Application Format (CMAF), that the two protocols share from the discovery and delivery mechanisms specific to each \cite{ref4,ref5,ref6}. Second, it explains why low-latency operation breaks some assumptions behind conventional throughput-based and buffer-based adaptation. Third, it compares the published evidence while taking care not to treat the behavior of one player, software version, or latency target as a property of the protocol itself.
+
+Our central argument is that LL-HLS and LL-DASH remove avoidable production and delivery delay but cannot remove the uncertainty of best-effort networks. With a smaller buffer, the player has less time to notice and react when throughput falls. The QoE a viewer actually gets therefore depends on the whole system: encoder and packager settings, chunk or Part duration, manifest timing, CDN behavior, the player implementation, its ABR policy and playback-speed control, and the network itself.
+
+The scope is live HTTP adaptive streaming using CMAF-oriented low-latency delivery. WebRTC and Media over QUIC are considered only as architectural context. Codec efficiency, digital rights management economics, and CDN business models are outside the main comparison.
+
+
+\section{Review Methodology}
+This is a structured bibliographic review rather than an exhaustive systematic review. Searches were run up to November 2026, with a dedicated update pass for literature indexed from 2024 onward, and combined the terms \emph{low-latency DASH}, \emph{LL-HLS}, \emph{CMAF chunked delivery}, \emph{low-latency adaptive bitrate}, \emph{playback-speed control}, \emph{live-streaming QoE}, and \emph{LL-HLS LL-DASH comparison}. Scholarly metadata searches were followed by backward and forward source tracing from a comprehensive live-streaming survey \cite{ref1}. Publisher records, DOI registration metadata, and official standards repositories were used to verify bibliographic and protocol details. Quantitative claims from the core studies were checked against the original papers.
+
+Three evidence groups were prioritized: (i) normative or authoritative HLS, DASH, CMAF, and streaming-operations documents; (ii) peer-reviewed comparative implementations and measurement studies; and (iii) peer-reviewed adaptation and QoE research. Sources were included when they explained a relevant mechanism, reported a reproducible experimental setup, or supplied a substantive QoE finding. Industry blogs and unsupported performance claims were not used as primary evidence. Standards were checked at their source, because editions and Internet-Draft revisions change frequently.
+
+The synthesis compares mechanisms and experimental findings along common dimensions: delivery granularity, discovery and timing, request behavior, throughput measurement, bitrate and playback-rate adaptation, latency, stalls, quality variation, and the validity of the evaluation. Figures are only reported together with the conditions under which they were obtained, because the reviewed studies differ in players, ABR implementations, software versions, bitrate ladders, segment durations, target latencies, and network traces.
+
+
+\section{Latency and QoE in Live HTTP Streaming}
+\subsection{End-to-end latency is not startup delay}
+End-to-end (or \emph{glass-to-glass}) latency is the time between an event entering the capture chain and its presentation on a viewer’s screen. It includes acquisition, encoding, packaging, publication, network delivery, client buffering, decoding, and rendering. Startup delay is instead the interval between initiating a session and beginning playback. A service can start quickly at a conservative position behind the live edge and still exhibit high end-to-end latency. Conversely, starting at the live edge with insufficient media can produce immediate stalls \cite{ref1}.
+
+For a displayed frame, live presentation latency can be expressed conceptually as
+
+\begin{equation} L(t) = W(t) - C(P(t)), \label{eq:latency} \end{equation}
+where $W(t)$ is the wall-clock time at display and $C(P(t))$ is the capture time of the media presented at timestamp $P(t)$. Measuring this in practice requires synchronized clocks or an equivalent mapping between timestamps. Comparing a player's internal \texttt{currentTime} with an unsynchronized wall clock can give the wrong answer. Operational guidance likewise emphasizes precise definitions and measurement conditions when diagnosing streaming performance \cite{ref7}.
+
+\subsection{The buffer as a reliability–latency converter}
+A playback buffer stores media that has arrived but not yet been presented. It absorbs download-time variation and gives the ABR controller time to reduce the representation bitrate before the decoder runs out of data. Near the live edge, however, the buffer cannot grow beyond media that has already been produced. Reducing target latency therefore reduces the maximum useful safety margin. A short throughput drop that a conventional player absorbs can become a buffer underrun in a low-latency player.
+
+Rebuffering also changes latency. While playback is stalled the source keeps going, so the presentation falls further behind live. The player can then stay at the larger latency, skip media, or play faster to catch up, giving up immediacy, continuity, or natural playback speed respectively. Lowest average latency is therefore a poor evaluation criterion on its own; it has to be read together with stall duration and frequency, latency variation, and catch-up behavior.
+
+\subsection{QoE is multidimensional}
+Relevant objective measurements include average representation bitrate and resolution, switching frequency and magnitude, rebuffering count and duration, startup delay, mean and tail live latency, playback-rate deviation, downloaded bytes, and request counts. These metrics interact: higher bitrate can improve picture quality but increase download time; fewer quality changes can improve stability but underuse capacity; more aggressive playback acceleration can reduce latency but make motion and audio less natural.
+
+Objective scores and subjective QoE are related but not interchangeable. A weighted utility function encodes the evaluator's priorities, and a model-based Mean Opinion Score estimates perception rather than measuring it. A careful comparison should keep the individual metrics and their distributions instead of reporting a single aggregate score.
+
+
+\section{Low-Latency Delivery Mechanisms}
+\subsection{Common foundation: CMAF and progressive production}
+CMAF is a media format based on the ISO Base Media File Format (ISO BMFF); it is not a manifest, a player, or a delivery protocol \cite{ref4}. A CMAF track is a sequence of \emph{fragments}. Each fragment begins with a random-access point, so it can be decoded independently. A fragment can in turn be split into \emph{chunks}, each a movie-fragment header (\texttt{moof}) followed by media data (\texttt{mdat}) carrying consecutive samples; only the first chunk of a fragment has to start with a random-access point. A \emph{segment} groups one or more fragments into a larger addressable object. Keeping these terms apart avoids two common mistakes: assuming that any chunk can be decoded on its own, and assuming that finer delivery granularity lets the player switch representation at any chunk.
+
+Low-latency production combines three processes; the LL-HLS and LL-DASH specifications then define how the result reaches the client \cite{ref5}, \cite{ref6}. \emph{Chunked encoding} passes encoded frames on without waiting for a complete segment; \emph{chunked packaging} emits short CMAF chunks as the frames arrive; and \emph{chunked delivery} sends those chunks while later ones are still being produced. The client can thus start processing a live-edge segment before it is complete, and latency is no longer tied to the full segment duration. Capture, encoding, packaging, network, decoding, and safety-buffer delays all remain.
+
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  stage/.style={draw, rectangle, align=center, minimum height=10mm, text width=25mm},
+  flow/.style={-{Latex[length=2mm]}, thick},
+  note/.style={font=\sffamily\tiny, text=black!70}
+]
+\node[stage] (capture) {\textbf{Capture / encode}\\frames become available};
+\node[stage, right=7mm of capture] (package) {\textbf{CMAF packaging}\\chunks / Parts};
+\node[stage, right=7mm of package] (cdn) {\textbf{Origin / CDN}\\publication / transfer};
+\node[stage, right=7mm of cdn] (player) {\textbf{Player}\\ABR / buffer / speed};
+\node[stage, right=7mm of player] (display) {\textbf{Decode / display}\\presentation};
+\draw[flow] (capture) -- (package);
+\draw[flow] (package) -- (cdn);
+\draw[flow] (cdn) -- (player);
+\draw[flow] (player) -- (display);
+\node[note, below=2mm of package] {chunked production};
+\node[note, below=2mm of cdn] {progressive delivery};
+\node[note, below=2mm of player] {small live-edge buffer};
+\node[note, below=9mm of cdn, text width=150mm, align=center] {\emph{Low-latency modes shorten the waiting in the middle stages; end-to-end latency still includes every stage.}};
+\end{tikzpicture}
+\caption{End-to-end low-latency streaming pipeline. CMAF chunking and protocol-specific request mechanisms remove segment-completion waits; they do not remove encoding, transport, decoding, or playback-buffer constraints. Adapted from the architectural synthesis in~\cite{ref1}.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{LL-DASH: chunks, availability timing, and service description}
+In LL-DASH, a player requests the live-edge segment before the complete object exists. The origin sends the bytes it already has and appends further CMAF chunks to the same response as they are produced. Over HTTP/1.1 this uses Chunked Transfer Encoding (CTE); HTTP/2 and HTTP/3 stream response bodies with their own framing and do not use CTE \cite{ref1}, \cite{ref6}. Once the segment is complete it can be stored and served like any other object, so ordinary HTTP caching still works.
+
+The \texttt{availabilityTimeOffset} attribute tells the client how much earlier than its nominal availability time a segment may be requested. Getting this right requires the client and the server to agree on wall-clock time and on when media becomes available. DASH provides several tools for this: MPD timing information, the \texttt{UTCTiming} descriptor, and the \texttt{ProducerReferenceTime} element, which corresponds to the \texttt{prft} box in the media and links production time to the presentation timeline. A \texttt{ServiceDescription} can also signal the target latency and the permitted range of playback rates \cite{ref3}, \cite{ref6}. Receiving bytes early is therefore not enough on its own; the player also needs a reliable estimate of where the live edge is.
+
+\subsection{LL-HLS: Partial Segments and responsive playlists}
+LL-HLS divides conventional segments into addressable \emph{Partial Segments} (Parts). The \texttt{EXT-X-PART-INF} tag declares the Part target duration, and each \texttt{EXT-X-PART} tag lists an available Part. A client can therefore fetch short media objects instead of waiting for the complete parent segment. The parent segments stay in the playlist, so clients without low-latency support can still play the stream at higher latency \cite{ref5}.
+
+Further mechanisms cut discovery delay and overhead. With \emph{Blocking Playlist Reload}, a client asks the server to hold a playlist request until a given media sequence number or Part is available, which replaces blind polling with a wait the server controls. \texttt{EXT-X-PRELOAD-HINT} names an upcoming resource so the client can request it before all of its bytes exist. \emph{Playlist Delta Updates} avoid resending the unchanged part of a long playlist. \texttt{EXT-X-RENDITION-REPORT} gives the latest media sequence number and Part of other renditions, so a client switching rendition can issue a blocking request straight away instead of first fetching that rendition's playlist \cite{ref5}. Attributes of \texttt{EXT-X-SERVER-CONTROL} such as \texttt{PART-HOLD-BACK} set how far from the live edge a client should play.
+
+This description follows \emph{HTTP Live Streaming 2nd Edition}, draft-pantos-hls-rfc8216bis-22 (1 May 2026). The draft has been sent to the RFC Editor on the Independent Submission stream but has not yet been published as an RFC, so we cite it as work in progress \cite{ref5}. RFC 8216, which it will obsolete, specifies conventional HLS and does not include the LL-HLS features \cite{ref2}.
+
+\begin{table*}[!t]
+\centering
+\caption{Mechanism comparison and system-level implications}
+\label{tab:mechanisms}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.13\textwidth}>{\raggedright\arraybackslash}p{.25\textwidth}>{\raggedright\arraybackslash}p{.25\textwidth}>{\raggedright\arraybackslash}p{.29\textwidth}@{}}
+\toprule
+Dimension & LL-HLS & LL-DASH & QoE / engineering implication \\
+\midrule
+Media unit made available early & Partial Segment (Part), advertised with \texttt{EXT-X-PART}. & CMAF chunk delivered progressively within a segment response. & Shorter units reduce publication waiting, but very small units increase overhead and timing sensitivity. \\
+Discovery & Media and multivariant playlists; blocking reloads and delta updates. & MPD, segment availability timing, and timing/reference information. & Manifest freshness and clock alignment are part of latency, not auxiliary details. \\
+Live-edge request & Requests addressable Parts; preload hint supports an early request. & Requests a segment before completion and receives chunks progressively. & Different request patterns make raw request counts non-equivalent across protocols. \\
+HTTP transfer & Part transfers and hinted/preloaded resources over supported HTTP versions. & HTTP/1.1 CTE or streaming responses in HTTP/2 and HTTP/3. & “Low latency” is not synonymous with HTTP/1.1 CTE; intermediaries must pass data promptly. \\
+Latency guidance & Server-control values including Part hold-back; client latency controller. & Service description can signal target latency and playback-speed constraints. & A target coordinates behavior but cannot guarantee it under insufficient capacity. \\
+Adaptation boundary & Representation changes remain subject to fragment/segment and initialization constraints. & CMAF switching boundaries constrain representation changes despite progressive chunks. & Finer delivery does not imply instant ABR switching at every chunk. \\
+Compatibility & Parent segments support conventional HLS playback at higher latency. & Completed segments support conventional DASH retrieval. & Backward compatibility does not guarantee equivalent low-latency behavior across players. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+\subsection{Limits of a mechanism-level comparison}
+In principle, LL-DASH can carry many chunks in one progressive response, whereas LL-HLS usually generates more Part and playlist requests, which can add server and CDN load. How many requests a deployment actually makes, though, depends on Part duration, the use of delta updates, request coalescing, caching, the client implementation, and the HTTP version. Counting the CMAF chunks in a segment says little about how efficient either protocol will be in practice.
+
+Neither specification guarantees a particular latency either. A shorter Part or chunk removes some waiting but can add packaging and request overhead. A target latency is something the system aims for, not something it promises, and how much safety margin remains is decided mostly by the player and the delivery path.
+
+
+\section{Player Adaptation Under Small Buffers}
+\subsection{Source-limited throughput measurement}
+Conventional throughput-based ABR often estimates capacity as the bytes downloaded divided by the download time. At a low-latency live edge, however, the server may have nothing more to send: it emits chunks as the encoder produces them, and the response contains idle gaps between bursts. While downloads are limited by the source in this way, a simple average tends towards the encoded media rate rather than the capacity of the network, and so underestimates how quickly a higher representation could be fetched \cite{ref1}, \cite{ref8}.
+
+What matters is the difference between the \emph{rate at which media arrives} and the \emph{capacity of the network}. A chunk that arrives at 1 Mbit/s because the encoder produces 1 Mbit/s says nothing about whether the path could carry more. Conversely, bursts within a chunk can overstate sustainable capacity if queueing and idle periods are ignored. ACTE handles this by measuring rates per chunk and discarding samples affected by significant idle time before predicting bandwidth \cite{ref8}. LoL and its successor LoL+ refine the measurement for idle periods of different lengths \cite{ref9}, \cite{ref10}. The lesson applies beyond any single algorithm: a low-latency ABR controller needs to see chunk timing, or to use a measurement method that is robust to it.
+
+The AAR framework of Chen et al.\ obtains this visibility from the server. A \texttt{Flag} parameter in the response header tells the client how many CMAF chunks of a segment were sent as a burst; size-weighted measurement and better detection of chunk boundaries then feed a robust max--min QoE objective solved with model-predictive control. With dash.js v4.7.2, 0.5-s segments of 15 CMAF chunks each, and a 1.5-s latency target, the authors report 10\%--80\% lower bandwidth-measurement error and 39\%--104\% higher QoE than their chosen baselines across four trace datasets \cite{ref22}. The journal extension keeps the same setup but replaces the heuristic estimator with a hybrid neural one, adds a bandwidth predictor based on a conditional normalizing flow, and feeds each bitrate decision back into the prediction; it reports 11\%--83\% lower measurement error and up to 102\% higher QoE \cite{ref26}. These gains belong to these studies rather than to the protocol. Because AAR changes both the information the server provides and the controller, its results cannot be compared directly with those of a client-only estimator.
+
+\subsection{ABR becomes a fast, uncertain control problem}
+A large buffer allows heavy throughput smoothing and slow quality changes. A small buffer leaves less time to detect a capacity drop and finish downloading a lower bitrate, yet reacting to every short fluctuation makes the quality oscillate. The controller has to respond quickly when conditions get worse while staying wary of brief improvements.
+
+The main algorithms handle this uncertainty in different ways. LoL combines throughput measurement, heuristic or learning-based bitrate selection, QoE evaluation, and playback control \cite{ref9}. LoL+ adds dynamic weight selection and hybrid latency/buffer-aware playback-speed control \cite{ref10}. L2A-LL uses online convex optimization and avoids an explicit throughput estimate \cite{ref11}. Stallion uses sliding-window means and standard deviations of throughput and latency to balance rate and stall risk \cite{ref12}. Joint formulations go further and treat bitrate and playback rate as coupled control actions rather than separate modules \cite{ref13}.
+
+None of these removes the underlying uncertainty. Learning-based selection depends on the state representation, the training or online-learning conditions, and the weights in the objective. Heuristics depend on their thresholds and parameters. Buffer-based rules can be slow to use spare capacity, and throughput-based rules inherit any error in the measurement. Reported improvements are evidence about a specific implementation and workload; they do not establish a general ranking of algorithms.
+
+\subsection{Playback-speed control is a second adaptation loop}
+Bitrate adaptation controls how many bits enter the buffer; playback-speed adaptation controls how quickly buffered media is consumed, and with it how far presentation lags behind the live source. A player that has drifted behind its latency target can play slightly faster, and one close to running out of buffer can slow down to buy time. Small, bounded adjustments correct drift without skipping frames. Large or frequent changes become an impairment in their own right and can interact badly with audio pitch correction or fast-moving sports content.
+
+The two loops can also work against each other. Speeding up to recover latency drains the buffer faster, which raises the risk of a stall at exactly the moment the network gets worse. Slowing down protects continuity but lets latency grow. Switching to a lower representation reduces the amount of data needed, but if the switch comes too late it cannot prevent an underrun. For these reasons, controlling both loops jointly is preferable in principle to minimizing latency error and maximizing a bitrate utility separately \cite{ref10}, \cite{ref13}.
+
+Recent subjective studies put numbers on part of this trade-off. In four crowdsourced studies with 204 participants in total, Lyko et al.\ found that temporary speed-ups of up to 1.3$\times$ had little or no effect on QoE, whereas a 1-s seek scored significantly worse than speed-ups of 1.1$\times$ to 1.3$\times$. Slowing to 0.9$\times$ was almost always imperceptible and 0.8$\times$ was still imperceptible for half of the clips, but rates of 0.7$\times$ and below were rated as disruptive as rebuffering \cite{ref23}. These findings support bounded speed changes as an alternative to seeking; they do not mean any speed is acceptable. The changes tested were short, participants watched in their own uncontrolled environments, and tolerance varied strongly with content. Gradual transitions helped only in some cases.
+
+\noindent \textbf{Design implication.} Low-latency playback is best treated as a constrained control problem with at least three state variables: estimated capacity, buffer level, and the error between actual and target latency. ABR alone cannot manage all three, and playback speed cannot make up indefinitely for poor bitrate decisions.
+
+
+\begin{table*}[!t]
+\centering
+\caption{Evidence matrix: what the main empirical studies support}
+\label{tab:evidence}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.15\textwidth}>{\raggedright\arraybackslash}p{.23\textwidth}>{\raggedright\arraybackslash}p{.30\textwidth}>{\raggedright\arraybackslash}p{.26\textwidth}@{}}
+\toprule
+Study & Evidence base & Main finding & Limit on interpretation \\
+\midrule
+Bentaleb et al. \cite{ref14} & Four LL-DASH ABR schemes ported to hls.js; trace-driven tests. & ABR behavior transfers broadly across protocols; request counts and configuration still differ. & Two players only; not a CDN-scale comparison. \\
+Zhang et al. \cite{ref15}, \cite{ref16} & Six players, identical content; 4-s segments, 1-s chunks, two LTE traces. & Tested LL-DASH players had lower, steadier latency; LL-HLS players fetched 4--6$\times$ more objects. & 2020 player releases and fixed settings; no protocol-level bound. \\
+Lyko et al. \cite{ref19} & 7,000 CDN-derived traces; subjective study, 63 participants. & Stable quality can beat higher average bitrate; drops to the lowest level hurt most. & Sports content only. \\
+O’Hanlon and Aslam \cite{ref20} & dash.js v4.5.0 ABR modes across latency targets. & Very low targets increased stalls and lowered QoE; QoE leveled off near 8~s. & One player version and workload; 8~s is not a general target. \\
+Chen et al. \cite{ref22}, \cite{ref26} & dash.js v4.7.2; four trace datasets; server-assisted AAR. & Chunk-boundary hints cut measurement error and raised QoE. & Server and controller both changed; gains depend on baselines. \\
+Lyko et al. \cite{ref23} & Four crowdsourced studies, 204 participants. & Bounded speed changes are less harmful than seeking; $\le$0.7$\times$ is as bad as rebuffering. & Short changes; uncontrolled viewing; content-dependent. \\
+Khan et al. \cite{ref24} & Commercial US 5G; Pixel 5; ExoPlayer 2.16.3; mobility. & Stalls drive latency jumps; throughput estimates lag under mobility. & One device and player; radio-assisted ABR only proposed. \\
+O'Hanlon et al. \cite{ref25} & BBC iPlayer public trial; 19,332 sessions; 29 device groups. & No significant change in the primary stall/error measure; small rise in any-stall risk. & One service and configuration; non-significance is not equivalence. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Critical Synthesis of Comparative Evidence}
+\subsection{Protocol labels do not isolate implementation effects}
+Controlled comparisons are valuable precisely because they show how much of the observed behavior has nothing to do with the media format. Bentaleb et al.\ ported four ABR schemes originally built for LL-DASH in dash.js (LoL+, L2A, Stallion, and Llama \cite{ref19}) to hls.js and compared the two setups. Adaptation behavior was broadly similar across LL-HLS and LL-DASH, although hls.js issued more requests and the results depended strongly on configuration \cite{ref14}. The study shows that adaptation principles carry over between protocols; it does not show that network efficiency or player performance are the same.
+
+Zhang, Teixeira, and Reznik compared low-latency HTTP players with the same content and test conditions and found that services which look alike on paper can differ in latency, stalls, quality, and request behavior \cite{ref15}. Their later mobile study replayed two 4G LTE traces, from Verizon and T-Mobile, to three LL-HLS players (hls.js, Shaka Player, and Apple's AVPlayer) and to dash.js with three ABR algorithms (its default, LoL, and L2A-LL), all built from the SDK releases available in December 2020 and fed identical content with four-second segments and one-second chunks. The LL-DASH players averaged 1.8--3.9~s of latency across the two traces, against 4.3--16.0~s for the LL-HLS players; on the Verizon trace AVPlayer started at about 4~s but drifted to 12~s and then 16~s and never returned to low-latency operation. The LL-HLS players also downloaded roughly four to six times as many media objects (587--965 per 10-minute session, against about 150) \cite{ref16}. These numbers describe the implementations and setup that were tested. They are not inherent latency limits, and current players need not produce the same ordering.
+
+Khan et al.\ took the mobile evidence to a commercial 5G network of a large US operator, using a Pixel 5 and a modified ExoPlayer 2.16.3 in static, walking, and driving tests at peak and off-peak hours. Their LL-DASH setup limited the playback rate to 0.98--1.04 and tested segments of 2, 3, and 4~s. Shorter segments gave the player more chances to adapt, stalls caused sharp jumps in latency, and under mobility and handovers the player's throughput estimate reacted slowly \cite{ref24}. The authors argue that radio-layer information, in particular Reference Signal Received Quality (RSRQ), could help: a sharp RSRQ drop may signal an imminent handover. This is a case for cross-layer adaptation that still has to be tested, not evidence that such signals already improve QoE.
+
+Durak et al.'s early evaluation of Apple's LL-HLS likewise reflects an early stage of client and server development \cite{ref17}. Low-latency software changes quickly, and support for a specification does not mean equal maturity across browsers, native players, encoders, and CDNs. Frameworks such as LLL-CAdViSE help by automating live experiments in the cloud and collecting player and network measurements in a consistent way \cite{ref18}. For assessing protocols, this kind of infrastructure is often worth more than yet another comparison run with undocumented defaults.
+
+\subsection{Lower latency targets have nonlinear QoE costs}
+Aggregate scores can hide what actually happened. A configuration with a slightly higher average bitrate may be worse overall if it stalls repeatedly, and another may avoid stalls only by spending long periods at an unpleasantly low resolution. QoE evaluation should therefore keep the individual metrics instead of relying on bitrate or a single weighted utility.
+
+Lyko et al.\ evaluated their Llama algorithm against Stallion, L2A, and LoL+ using 7,000 network traces derived from the CDN logs of a commercial sports channel, together with a subjective study of 63 recruited participants. On sports content, viewers preferred consistent quality to variable quality even when the consistent stream's average bitrate was 42\% lower. Short temporary quality changes had no significant effect, whereas dropping to the lowest quality level had a clear negative effect \cite{ref19}. This weakens the common ABR assumption that a higher average bitrate is always better. It does not give a general exchange rate of 42\%, because only sports content was tested and sensitivity depends on the scene, the screen, the duration, and what the viewer is doing.
+
+O'Hanlon and Aslam compared the ABR modes of dash.js v4.5.0 over a range of latency targets. The default Dynamic mode gave the best overall QoE; LoL+ and L2A-LL reached higher quality at low latency, but only at the cost of more stalling. QoE at a target of about 3~s was significantly worse than at higher targets and began to level off at around 8~s in their setup \cite{ref20}. The lesson is not that every service should aim for 8~s. It is that QoE can fall off sharply once the safety margin becomes small, so any target needs to be validated against the content, the audience, the spread of network conditions, and the player configuration. Reporting the individual dimensions in this way follows long-standing practice in HAS QoE research \cite{ref21}.
+
+A public trial on BBC iPlayer, published in 2026, adds rare evidence from a real deployment. The UK trial ran from 1 September to 5 November 2025 and recorded about 20,000 low-latency sessions from about 5,000 IP addresses, of which 19,332 were used in the regression analysis. The player, a production fork of dash.js v4.7.3, used 1.92-s segments, 480-ms chunks, HTTP/1.1 CTE over TLS, and a target latency of 5.48~s. Mean session latency was 6.44~s on devices that support catch-up and 7.19~s across all devices \cite{ref25}. These are latencies reported by the player against the DASH timeline; the authors put the corresponding end-to-end delay, from camera to screen, at about 9~s, so the two should not be confused.
+
+Compared with conventional streaming, the primary measure (the share of sessions with any error or more than 2~s of stalling in total) showed no statistically significant difference across all devices ($p = 0.139$). Low-latency streaming did, however, add 2.79 percentage points to the risk of any stall (95\% CI [1.68, 3.89]); leaving out the first 10~s of each session reduced the excess to 1.44 points (95\% CI [0.56, 2.32]). On the four best-performing catch-up devices, none of the stalling measures differed significantly from conventional streaming \cite{ref25}. A non-significant result does not prove the two are equivalent, however. Only 21 of the 29 device groups tested qualified for low latency, and only 10 supported catch-up. Combined with clear differences between connection types, this makes startup behavior, device qualification, and per-device reporting central to any conclusion about deployment.
+
+\subsection{Response to the research question}
+LL-DASH and LL-HLS reduce latency in two ways: they make media usable before the full segment is complete, and they let the client find and request that media sooner. The harder problem lies in the player. A small buffer leaves less room for prediction errors, so a more aggressive latency target can bring stalls, periods of low quality, or frequent speed corrections. The protocol supplies the request and signaling machinery, but what viewers experience depends on how the rest of the system uses it.
+
+
+\section{Deployment Implications and Open Research Challenges}
+\subsection{Configure and evaluate the complete chain}
+\begin{table}[!t]
+\centering
+\caption{Minimum comparative evaluation checklist}
+\label{tab:checklist}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.20\columnwidth}>{\raggedright\arraybackslash}p{.72\columnwidth}@{}}
+\toprule
+Layer & Report and control \\
+\midrule
+Content & Same source, ladder, codec, GOP, audio, and content class. \\
+Packaging & Segment, fragment, chunk/Part durations; alignment across protocols. \\
+Protocol & Standard/draft version, manifest settings, availability offset, hold-back, and target latency. \\
+Delivery & Origin, CDN, HTTP version, caching, TLS, clock synchronization, and geographic path. \\
+Player & Name, version, ABR mode, buffer policy, speed limits, startup policy, and device/browser. \\
+Workload & Trace source, capacity/RTT/loss distributions, mobility, repetitions, and session duration. \\
+Outcomes & Mean and tail latency, startup, stalls, quality distribution/switches, speed deviation, bytes, and requests. \\
+Validity & Confidence intervals, failed sessions, identical traces where possible, and released configurations. \\
+\bottomrule
+\end{tabular}
+\end{table}
+A robust deployment starts from the latency the application actually needs, not from a figure chosen for marketing. Live sports betting, audience interaction, ordinary sports viewing, and replacing a linear channel each tolerate different amounts of delay and different risks to continuity. Encoder group-of-pictures (GOP) structure, CMAF fragment duration, chunk or Part duration, manifest settings, CDN flushing behavior, player buffer, and playback-speed limits then have to be designed together. Tuning one layer on its own can simply move the delay somewhere else without improving glass-to-glass latency.
+
+Request counts need particular care, because one progressive LL-DASH response and several LL-HLS Part requests are not comparable units. An overhead comparison should combine requests, response headers, manifest bytes, media bytes, connection reuse, origin hits, and CDN cache behavior. Latency should be reported as a distribution, including the tail, and papers should state whether the measurement starts at capture, at ingest, at origin availability, or at the player's request.
+
+Evidence from deployments also has to deal explicitly with startup and with differences between viewers. Latency at startup, latency in steady state, and glass-to-glass latency respond to different design choices. Catch-up should be treated as a capability of the device rather than assumed from protocol support, and results should be broken down by device and connection type. In the public trial, the excess stalling fell by about half once the first 10~s were excluded, which shows why startup problems should be reported separately rather than averaged into the whole session \cite{ref25}.
+
+\subsection{Research priorities}
+\textbf{Adaptive rather than fixed targets:} A single latency target treats every viewer and every network state the same way. Future controllers could adjust the target according to predicted stall risk, how sensitive the content is, and user preference, while explicitly penalizing speed oscillation and drops to the lowest quality. The difficulty is to improve the whole distribution of QoE without hiding regressions inside a composite score.
+
+\textbf{Cross-layer observability:} Source-limited throughput estimates, CDN queueing, and clock errors are hard to diagnose from conventional segment logs. Chunk-aware telemetry, synchronized production timestamps, and reproducible live testbeds are needed to tell encoder starvation, network limits, and player policy apart. AAR shows what server-supplied boundary information can achieve, and also what it costs in interoperability \cite{ref22}, \cite{ref26}; radio-layer metrics on mobile devices likewise need controlled validation before they are used in deployments \cite{ref24}. Privacy-preserving aggregation and consistent metric definitions are still open operational problems.
+
+\textbf{Device diversity and field validity:} Laboratory averages can hide missing catch-up support, startup defects, and problems specific to one connection type. Public trials and reproducible device panels should complement trace-driven experiments and report confidence intervals and per-device results. The subjective limits on playback rate also need to be checked for longer corrections, more genres, and more viewing conditions before they become controller defaults \cite{ref23}, \cite{ref25}.
+
+\textbf{Scale and sustainability:} Small chunks and responsive manifests add packaging, request, and origin work. Evaluations should cover CDN cache efficiency, server load, energy, and behavior under flash crowds, not just the latency seen by a single client. Protocol overhead should be weighed against the QoE gained from shorter units rather than minimized for its own sake.
+
+\textbf{Comparability over time:} Results tied to a frozen player version age quickly. Open test content, published manifests, containerized players, trace replay, and subjective studies across genres would make results comparable over the years. WebRTC remains relevant for interactive, typically sub-second communication but uses a different real-time media stack, and Media over QUIC is an emerging publish/subscribe transport. Both are useful context, but neither belongs in an LL-HLS/LL-DASH ranking unless adaptation, scale, and QoE are evaluated under equivalent conditions \cite{ref1}.
+
+
+\section{Conclusion}
+LL-HLS and LL-DASH solve the same basic problem in different ways: how to deliver live media before a complete segment is ready. LL-DASH relies on progressive responses carrying CMAF chunks, together with availability timing; LL-HLS combines Partial Segments with playlist mechanisms that respond as soon as new media exists. Both remove a large source of waiting, but neither removes encoding delay, network variation, or the need for a playback buffer.
+
+The size of that buffer is where a latency target turns into a decision about viewing experience. Chunk-aware measurement and carefully bounded speed adjustments help, but they cannot absorb every drop in capacity or every implementation defect. The studies reviewed here report latency and request differences that depend on the implementation, QoE that falls off sharply at very low targets, and large variation across devices and connections. The BBC iPlayer trial states it, low-latency streaming worked at scale, yet startup stalls and device support still shaped the outcome.
+
+In practice, the choice of protocol should follow the ecosystem that can support it end to end. Packaging, CDN behavior, startup policy, ABR, latency control, and device qualification then have to be tuned and evaluated together, and a useful evaluation reports quality, stalls, latency tails, and overhead from the same experiment. Low latency is an operating point with costs as well as benefits. Neither LL-HLS nor LL-DASH guarantees it.
+
+
+% Balance the last page: break the reference list to the second column at [20].
+\IEEEtriggeratref{20}
+\begin{thebibliography}{26}
+\bibitem{ref1} A. Bentaleb, M. Lim, M. N. Akcay, A. C. Begen, S. Hammoudi, and R. Zimmermann, “Toward one-second latency: Evolution of live media streaming,” \emph{IEEE Communications Surveys \& Tutorials}, vol. 28, pp. 2418–2456, 2026, doi: \url{https://doi.org/10.1109/COMST.2025.3555514}.
+\bibitem{ref2} R. Pantos and W. May, “HTTP Live Streaming,” IETF, RFC 8216, Aug. 2017. [Online]. Available: \url{https://www.rfc-editor.org/rfc/rfc8216}.
+\bibitem{ref3} ISO/IEC, \emph{Information technology—Dynamic adaptive streaming over HTTP (DASH)—Part 1: Media presentation description and segment formats}, ISO/IEC 23009-1:2026, Edition 6, 2026. [Online]. Available: \url{https://www.iso.org/standard/89027.html}.
+\bibitem{ref4} ISO/IEC, \emph{Information technology—Multimedia application format (MPEG-A)—Part 19: Common media application format (CMAF) for segmented media}, ISO/IEC 23000-19:2024, Edition 3, 2024. [Online]. Available: \url{https://www.iso.org/standard/85623.html}.
+\bibitem{ref5} R. Pantos, Ed., “HTTP Live Streaming 2nd Edition,” IETF, draft-pantos-hls-rfc8216bis-22, May 1, 2026, work in progress. [Online]. Available: \url{https://datatracker.ietf.org/doc/draft-pantos-hls-rfc8216bis/22/}.
+\bibitem{ref6} DASH Industry Forum, “Low-latency modes for DASH,” DASH-IF CR-Low-Latency-Live-r8, Mar. 2020. [Online]. Available: \url{https://dashif.org/docs/CR-Low-Latency-Live-r8.pdf}.
+\bibitem{ref7} J. Holland, A. Begen, and S. Dawkins, “Operational Considerations for Streaming Media,” IETF, RFC 9317, May 2022. [Online]. Available: \url{https://www.rfc-editor.org/rfc/rfc9317}.
+\bibitem{ref8} A. Bentaleb, C. Timmerer, A. C. Begen, and R. Zimmermann, “Performance analysis of ACTE: A bandwidth prediction method for low-latency chunked streaming,” \emph{ACM Transactions on Multimedia Computing, Communications, and Applications}, vol. 16, no. 2s, Art. no. 69, pp. 1–24, 2020, doi: \url{https://doi.org/10.1145/3387921}.
+\bibitem{ref9} M. Lim, M. N. Akcay, A. Bentaleb, A. C. Begen, and R. Zimmermann, “When they go high, we go low: Low-latency live streaming in dash.js with LoL,” in \emph{Proc. 11th ACM Multimedia Systems Conference (MMSys)}, 2020, pp. 321–326, doi: \url{https://doi.org/10.1145/3339825.3397043}.
+\bibitem{ref10} A. Bentaleb, M. N. Akcay, M. Lim, A. C. Begen, and R. Zimmermann, “Catching the moment with LoL+ in Twitch-like low-latency live streaming platforms,” \emph{IEEE Transactions on Multimedia}, vol. 24, pp. 2300–2314, 2022, doi: \url{https://doi.org/10.1109/TMM.2021.3079288}.
+\bibitem{ref11} T. Karagkioules, R. Mekuria, D. Griffioen, and A. Wagenaar, “Online learning for low-latency adaptive streaming,” in \emph{Proc. 11th ACM Multimedia Systems Conference (MMSys)}, 2020, pp. 315–320, doi: \url{https://doi.org/10.1145/3339825.3397042}.
+\bibitem{ref12} C. Gutterman, B. Fridman, T. Gilliland, Y. Hu, and G. Zussman, “Stallion: Video adaptation algorithm for low-latency video streaming,” in \emph{Proc. 11th ACM Multimedia Systems Conference (MMSys)}, 2020, pp. 327–332, doi: \url{https://doi.org/10.1145/3339825.3397044}.
+\bibitem{ref13} L. Sun, T. Zong, S. Wang, Y. Liu, and Y. Wang, “Towards optimal low-latency live video streaming,” \emph{IEEE/ACM Transactions on Networking}, vol. 29, no. 5, pp. 2327–2338, 2021, doi: \url{https://doi.org/10.1109/TNET.2021.3087625}.
+\bibitem{ref14} A. Bentaleb, Z. Zhan, F. Tashtarian, M. Lim, S. Harous, C. Timmerer, H. Hellwagner, and R. Zimmermann, “Low latency live streaming implementation in DASH and HLS,” in \emph{Proc. 30th ACM International Conference on Multimedia}, 2022, pp. 7343–7346, doi: \url{https://doi.org/10.1145/3503161.3548544}.
+\bibitem{ref15} B. Zhang, T. Teixeira, and Y. Reznik, “Performance of low-latency HTTP-based streaming players,” in \emph{Proc. 12th ACM Multimedia Systems Conference (MMSys)}, 2021, pp. 356–362, doi: \url{https://doi.org/10.1145/3458305.3478442}.
+\bibitem{ref16} B. Zhang, T. Teixeira, and Y. Reznik, “Performance of low-latency DASH and HLS streaming in mobile networks,” \emph{SMPTE Motion Imaging Journal}, vol. 131, no. 7, pp. 26–34, 2022, doi: \url{https://doi.org/10.5594/JMI.2022.3180777}.
+\bibitem{ref17} K. Durak, M. N. Akcay, Y. K. Erinc, B. Pekel, and A. C. Begen, “Evaluating the performance of Apple’s low-latency HLS,” in \emph{Proc. IEEE 22nd International Workshop on Multimedia Signal Processing (MMSP)}, 2020, pp. 1–6, doi: \url{https://doi.org/10.1109/MMSP48831.2020.9287117}.
+\bibitem{ref18} B. Taraghi, H. Hellwagner, and C. Timmerer, “LLL-CAdViSE: Live low-latency cloud-based adaptive video streaming evaluation framework,” \emph{IEEE Access}, vol. 11, pp. 25723–25734, 2023, doi: \url{https://doi.org/10.1109/ACCESS.2023.3257099}.
+\bibitem{ref19} T. Lyko, M. Broadbent, N. Race, M. Nilsson, P. Farrow, and S. Appleby, “Improving quality of experience in adaptive low latency live streaming,” \emph{Multimedia Tools and Applications}, vol. 83, no. 6, pp. 15957–15983, 2024, doi: \url{https://doi.org/10.1007/s11042-023-15895-9}.
+\bibitem{ref20} P. O’Hanlon and A. Aslam, “Latency target based analysis of the dash.js player,” in \emph{Proc. 14th ACM Multimedia Systems Conference (MMSys)}, 2023, pp. 153–160, doi: \url{https://doi.org/10.1145/3587819.3590971}.
+\bibitem{ref21} M. Seufert, S. Egger, M. Slanina, T. Zinner, T. Hoßfeld, and P. Tran-Gia, “A survey on quality of experience of HTTP adaptive streaming,” \emph{IEEE Communications Surveys \& Tutorials}, vol. 17, no. 1, pp. 469–492, 2015, doi: \url{https://doi.org/10.1109/COMST.2014.2360940}.
+\bibitem{ref22} J. Chen, Y. Yu, L. Wang, Y. Chen, T. Huang, and L. Sun, “Enhanced bandwidth measurement and robust rate adaptation for low-latency live streaming,” in \emph{Proc. IEEE INFOCOM 2025}, 2025, pp. 1–10, doi: \url{https://doi.org/10.1109/INFOCOM55648.2025.11044628}.
+\bibitem{ref23} T. Lyko, Y. Elkhatib, R. Ramdhany, and N. Race, “Beyond bitrate: Understanding the QoE impact of playback rate and seeking in adaptive video streaming,” \emph{ACM Transactions on Multimedia Computing, Communications, and Applications}, vol. 22, no. 4, Art. no. 98, pp. 1–24, 2026, doi: \url{https://doi.org/10.1145/3796724}.
+\bibitem{ref24} I. Khan, T. X. Tran, M. Hiltunen, T. Karagioules, and D. Koutsonikolas, “An experimental study of low-latency video streaming over 5G,” in \emph{Proc. IEEE International Mediterranean Conference on Communications and Networking (MeditCom)}, 2024, pp. 383–388, doi: \url{https://doi.org/10.1109/MeditCom61057.2024.10621182}.
+\bibitem{ref25} P. O’Hanlon, M. Darragh, R. McCartney, S. Perrott, and C. Poole, “A public low latency streaming trial,” in \emph{Proc. 5th Mile-High Video Conference (MHV)}, 2026, pp. 119–125, doi: \url{https://doi.org/10.1145/3789239.3793281}.
+\bibitem{ref26} J. Chen, Y. Yu, L. Wang, Y. Chen, T. Huang, and L. Sun, “Toward robust low-latency live streaming: Measurement, prediction, and rate adaptation under uncertainty,” \emph{IEEE Transactions on Mobile Computing}, vol. 25, no. 7, pp. 9997–10014, 2026, doi: \url{https://doi.org/10.1109/TMC.2026.3656223}.
+\end{thebibliography}
+
+\end{document}
